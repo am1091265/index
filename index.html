@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi Propagasi RF & QoS 4G LTE - Tondong Tallasa, Pangkep</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js untuk Grafik Perbandingan LOS vs NLOS -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#152033',
+              950: '#0a0f1c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-sky-500 selection:text-white min-h-screen flex flex-col">
+
+  <!-- Toast Notification (Pengganti alert()) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-800 border border-sky-500/50 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+      <span id="toast-icon" class="text-sky-400 text-lg">✓</span>
+      <span id="toast-msg" class="text-sm font-medium">Notifikasi</span>
+    </div>
+  </div>
+
+  <!-- HEADER AKADEMIK & KONTEKS LOKAL -->
+  <header class="bg-slate-900/90 border-b border-slate-800 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
+              SIMULATOR SKRIPSI TELEKOMUNIKASI
+            </span>
+            <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              Kec. Tondong Tallasa, Kab. Pangkep (Topografi Karst & Perbukitan)
+            </span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-bold text-white leading-snug">
+            Analisis Quality of Service (QoS) dan Kuat Sinyal 4G LTE pada Kondisi LOS dan NLOS
+          </h1>
+        </div>
+
+        <!-- Preset Lokasi Cepat -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <label for="preset-select" class="text-xs font-medium text-slate-400 whitespace-nowrap">Skenario Titik Ukur:</label>
+          <select id="preset-select" onchange="applyPreset(this.value)" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+            <option value="titik1">Titik 1: Lembah Tondongkura (LOS Terbuka)</option>
+            <option value="titik2">Titik 2: Balik Bukit Karst Lanne (NLOS Berat)</option>
+            <option value="titik3">Titik 3: Pedesaan Bantimurung (NLOS Vegetasi)</option>
+            <option value="titik4">Titik 4: Lereng Terisolir (Blank Spot / NLOS Ekstrem)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- BARIS 1: VISUALISASI PROFIL ELEVASI & KONTROL PARAMETER -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- Panel Kiri (8 Kolom): Visualisasi Profil Elevasi & Fresnel Zone -->
+      <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+              Profil Elevasi Medan & Analisis Zona Fresnel
+            </h2>
+            <p class="text-xs text-slate-400">Simulasi lintas penampang topografi antara menara eNodeB (BTS) dan perangkat pengguna (UE)</p>
+          </div>
+          <!-- Badge Status Propagasi -->
+          <div id="los-status-badge" class="px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide border flex items-center gap-2 shadow-sm">
+            <span id="los-status-dot" class="w-2.5 h-2.5 rounded-full animate-pulse"></span>
+            <span id="los-status-text">LINE OF SIGHT (LOS)</span>
+          </div>
+        </div>
+
+        <!-- SVG Canvas Profil Elevasi -->
+        <div class="relative w-full bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <svg id="terrain-svg" viewBox="0 0 800 340" class="w-full h-auto block select-none">
+            <defs>
+              <!-- Gradien Langit -->
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f172a" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+              <!-- Gradien Bukit Karst -->
+              <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#475569" />
+                <stop offset="40%" stop-color="#334155" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+              <!-- Gradien Zona Fresnel -->
+              <linearGradient id="fresnelGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22" />
+                <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.12" />
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.22" />
+              </linearGradient>
+              <!-- Pola Grid -->
+              <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#334155" stroke-width="0.5" stroke-opacity="0.4" />
+              </pattern>
+            </defs>
+
+            <!-- Background & Grid -->
+            <rect width="800" height="340" fill="url(#skyGrad)" />
+            <rect width="800" height="340" fill="url(#gridPattern)" />
+
+            <!-- Sumbu Y Label Elevasi -->
+            <g class="text-[10px] fill-slate-400 font-mono">
+              <text x="10" y="35">150m</text>
+              <text x="10" y="95">100m</text>
+              <text x="10" y="155">50m</text>
+              <text x="10" y="215">0m</text>
+              <line x1="45" y1="215" x2="780" y2="215" stroke="#475569" stroke-width="1" stroke-dasharray="4 4" />
+            </g>
+
+            <!-- Elips Zona Fresnel Pertama -->
+            <path id="fresnel-zone" d="" fill="url(#fresnelGrad)" stroke="#38bdf8" stroke-width="1" stroke-dasharray="3 3" />
+
+            <!-- Garis Direct Line of Sight (LOS) -->
+            <line id="los-line" x1="80" y1="150" x2="720" y2="210" stroke="#10b981" stroke-width="2.5" />
+
+            <!-- Jalur Difraksi (Muncul saat NLOS) -->
+            <polyline id="diffraction-line" points="" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 4" class="hidden" />
+
+            <!-- Kontur Tanah & Bukit Karst -->
+            <path id="terrain-path" d="" fill="url(#hillGrad)" stroke="#64748b" stroke-width="2" />
+
+            <!-- Vegetasi / Pohon (Digambar dinamis via JS) -->
+            <g id="vegetation-group"></g>
+
+            <!-- Menara BTS (eNodeB) di Kiri -->
+            <g id="bts-group" transform="translate(80, 215)">
+              <!-- Pondasi -->
+              <rect x="-10" y="-4" width="20" height="4" fill="#94a3b8" />
+              <!-- Rangka Menara (Diubah tingginya via JS) -->
+              <polygon id="bts-tower-body" points="-7,0 7,0 2,-60 -2,-60" fill="none" stroke="#e2e8f0" stroke-width="2" />
+              <line id="bts-cross-1" x1="-5" y1="-20" x2="5" y2="-40" stroke="#94a3b8" stroke-width="1.2" />
+              <line id="bts-cross-2" x1="5" y1="-20" x2="-5" y2="-40" stroke="#94a3b8" stroke-width="1.2" />
+              <!-- Antena Sektoral -->
+              <rect id="bts-antenna" x="-4" y="-68" width="8" height="14" rx="2" fill="#38bdf8" stroke="#ffffff" stroke-width="1" />
+              <!-- Pancaran Gelombang -->
+              <circle id="bts-pulse" cx="0" cy="-61" r="12" fill="none" stroke="#38bdf8" stroke-width="1.5" opacity="0.7" />
+              <text x="0" y="18" text-anchor="middle" class="text-[11px] fill-sky-300 font-bold">eNodeB (BTS)</text>
+              <text id="bts-height-label" x="0" y="30" text-anchor="middle" class="text-[10px] fill-slate-400 font-mono">H: 45m</text>
+            </g>
+
+            <!-- User Equipment (UE / Smartphone) di Kanan -->
+            <g id="ue-group" transform="translate(650, 215)">
+              <!-- Ikon Smartphone -->
+              <rect x="-6" y="-22" width="12" height="20" rx="2" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" />
+              <rect x="-4" y="-19" width="8" height="13" fill="#0ea5e9" opacity="0.4" />
+              <circle cx="0" cy="-4" r="1" fill="#ffffff" />
+              <!-- Label UE -->
+              <text x="0" y="18" text-anchor="middle" class="text-[11px] fill-emerald-300 font-bold">UE (User)</text>
+              <text id="ue-dist-label" x="0" y="30" text-anchor="middle" class="text-[10px] fill-slate-400 font-mono">3.0 km</text>
+            </g>
+
+            <!-- Info Overlay di dalam SVG -->
+            <g transform="translate(55, 16)">
+              <rect x="0" y="0" width="235" height="44" rx="8" fill="#0f172a" fill-opacity="0.85" stroke="#334155" />
+              <text id="svg-fresnel-info" x="10" y="17" class="text-[10px] fill-sky-300 font-mono">Radius Fresnel F1: 12.4 m</text>
+              <text id="svg-clearance-info" x="10" y="33" class="text-[10px] fill-slate-300 font-mono">Clearance: +18.2 m (Aman)</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Legenda Visualisasi -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-emerald-400 inline-block"></span> Garis LOS Langsung</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-amber-400 border-b border-dashed border-amber-400 inline-block"></span> Gelombang Difraksi (NLOS)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-sky-400/20 border border-sky-400/50 inline-block"></span> 1st Fresnel Zone</span>
+          </div>
+          <span class="font-mono text-[11px] text-slate-500">Model: COST-231 Hata + Knife-Edge Diffraction</span>
+        </div>
+      </div>
+
+      <!-- Panel Kanan (4 Kolom): Kontrol Parameter Lapangan -->
+      <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2 mb-1">
+            <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            Parameter Teknis & Topografi
+          </h2>
+          <p class="text-xs text-slate-400 mb-4">Geser parameter untuk mensimulasikan perubahan jarak dan kontur bukit</p>
+
+          <div class="space-y-4">
+            <!-- Frekuensi Carrier LTE -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1.5">Pita Frekuensi Operasi 4G LTE</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="setFreq(900)" id="freq-900" class="freq-btn py-2 px-2 rounded-xl text-xs font-mono font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:border-sky-500 transition">
+                  900 MHz<br><span class="text-[10px] font-sans font-normal text-slate-400">Band 8 (Luas)</span>
+                </button>
+                <button type="button" onclick="setFreq(1800)" id="freq-1800" class="freq-btn py-2 px-2 rounded-xl text-xs font-mono font-bold border border-sky-500 bg-sky-500/20 text-sky-300 transition">
+                  1800 MHz<br><span class="text-[10px] font-sans font-normal text-sky-200/70">Band 3 (Umum)</span>
+                </button>
+                <button type="button" onclick="setFreq(2100)" id="freq-2100" class="freq-btn py-2 px-2 rounded-xl text-xs font-mono font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:border-sky-500 transition">
+                  2100 MHz<br><span class="text-[10px] font-sans font-normal text-slate-400">Band 1 (Kapasitas)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Slider Jarak UE dari BTS -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-300">Jarak User (UE) dari BTS</span>
+                <span id="val-distance" class="font-mono font-bold text-sky-400">2.0 km</span>
+              </div>
+              <input type="range" id="input-distance" min="0.2" max="8.0" step="0.1" value="2.0" oninput="updateSimulation()" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500" />
+              <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-0.5">
+                <span>0.2 km</span>
+                <span>4.0 km</span>
+                <span>8.0 km</span>
+              </div>
+            </div>
+
+            <!-- Slider Ketinggian Penghalang Bukit Karst -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-300">Tinggi Bukit / Karst Penghalang</span>
+                <span id="val-hill" class="font-mono font-bold text-amber-400">15 m</span>
+              </div>
+              <input type="range" id="input-hill" min="0" max="120" step="1" value="15" oninput="updateSimulation()" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500" />
+              <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-0.5">
+                <span>0m (Datar)</span>
+                <span>60m (Bukit)</span>
+                <span>120m (Karst Tinggi)</span>
+              </div>
+            </div>
+
+            <!-- Slider Tinggi Antena BTS -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-300">Tinggi Antena Menara BTS</span>
+                <span id="val-bts" class="font-mono font-bold text-emerald-400">45 m</span>
+              </div>
+              <input type="range" id="input-bts" min="25" max="75" step="1" value="45" oninput="updateSimulation()" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500" />
+              <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-0.5">
+                <span>25m</span>
+                <span>50m</span>
+                <span>75m</span>
+              </div>
+            </div>
+
+            <!-- Slider Kepadatan Vegetasi / Lingkungan -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-300">Kepadatan Vegetasi & Pepohonan</span>
+                <span id="val-clutter" class="font-mono font-bold text-purple-400">Sedang (4 dB)</span>
+              </div>
+              <input type="range" id="input-clutter" min="0" max="15" step="1" value="4" oninput="updateSimulation()" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-purple-500" />
+              <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-0.5">
+                <span>Terbuka</span>
+                <span>Kebun/Desa</span>
+                <span>Hutan Rapat</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tombol Catat Log Pengukuran -->
+        <div class="pt-2 border-t border-slate-800">
+          <button type="button" onclick="logCurrentMeasurement()" class="w-full py-3 px-4 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            Catat Titik Pengukuran (Log Data)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARIS 2: KARTU HASIL PARAMETER RF (3GPP) & QOS (TIPHON) -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      
+      <!-- Panel Parameter Radio Frequency (RF) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              Parameter Kuat & Kualitas Sinyal (RF - Standar 3GPP)
+            </h3>
+            <p class="text-xs text-slate-400">Hasil kalkulasi propagasi gelombang radio pada sisi penerima (UE)</p>
+          </div>
+          <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">Tx: 43 dBm</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-2 gap-3.5">
+          <!-- RSRP -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">RSRP (Kuat Sinyal)</span>
+              <span id="badge-rsrp" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Sangat Baik</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-rsrp" class="text-2xl font-mono font-bold text-white">-76.4</span>
+              <span class="text-xs font-mono text-slate-400">dBm</span>
+            </div>
+            <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+              <div id="bar-rsrp" class="bg-emerald-500 h-full transition-all duration-300" style="width: 82%"></div>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">Ref: &gt;-80 Sangat Baik, &lt;-100 Buruk</p>
+          </div>
+
+          <!-- SINR -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">SINR (Rasio Sinyal/Noise)</span>
+              <span id="badge-sinr" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Sangat Baik</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-sinr" class="text-2xl font-mono font-bold text-white">21.5</span>
+              <span class="text-xs font-mono text-slate-400">dB</span>
+            </div>
+            <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+              <div id="bar-sinr" class="bg-emerald-500 h-full transition-all duration-300" style="width: 78%"></div>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">Ref: &gt;20 dB Sangat Baik, &lt;0 dB Buruk</p>
+          </div>
+
+          <!-- RSRQ -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">RSRQ (Kualitas Sinyal)</span>
+              <span id="badge-rsrq" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Baik</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-rsrq" class="text-2xl font-mono font-bold text-white">-9.2</span>
+              <span class="text-xs font-mono text-slate-400">dB</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">Ref: &gt;-10 dB Baik, &lt;-15 dB Buruk</p>
+          </div>
+
+          <!-- Total Path Loss & Diffraction Loss -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">Total Path Loss</span>
+              <span id="badge-diffraction" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-amber-400">Diff: 0.0 dB</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-pathloss" class="text-2xl font-mono font-bold text-white">119.4</span>
+              <span class="text-xs font-mono text-slate-400">dB</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">Redaman ruang bebas + kontur karst</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel Quality of Service (QoS - Standar TIPHON) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              Quality of Service (QoS - Standar ETSI TIPHON)
+            </h3>
+            <p class="text-xs text-slate-400">Performa layanan aktual berdasarkan modulasi & kondisi kanal RF</p>
+          </div>
+          <!-- Skor Indeks TIPHON -->
+          <div id="tiphon-index-box" class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-right">
+            <div class="text-[10px] text-emerald-300 font-semibold uppercase">Indeks TIPHON</div>
+            <div id="tiphon-score" class="text-sm font-mono font-bold text-emerald-400">4.0 (Sangat Bagus)</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-2 gap-3.5">
+          <!-- Throughput Downlink / Uplink -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">Throughput (DL / UL)</span>
+              <span id="badge-throughput" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Sangat Bagus</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-dl" class="text-2xl font-mono font-bold text-white">34.8</span>
+              <span class="text-xs font-mono text-slate-400">Mbps</span>
+              <span id="metric-ul" class="text-xs font-mono text-sky-400 ml-1">(↑ 11.2)</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">TIPHON: &gt;2.1 Mbps (Sangat Bagus)</p>
+          </div>
+
+          <!-- Delay / Latency -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">Delay / Latency</span>
+              <span id="badge-delay" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Sangat Bagus</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-delay" class="text-2xl font-mono font-bold text-white">32</span>
+              <span class="text-xs font-mono text-slate-400">ms</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">TIPHON: &lt;150 ms (Sangat Bagus)</p>
+          </div>
+
+          <!-- Packet Loss -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">Packet Loss</span>
+              <span id="badge-loss" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Sangat Bagus</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="metric-loss" class="text-2xl font-mono font-bold text-white">0.0</span>
+              <span class="text-xs font-mono text-slate-400">%</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5">TIPHON: 0% Sangat Bagus, &lt;3% Bagus</p>
+          </div>
+
+          <!-- Jitter & Kelayakan Layanan -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-slate-400">Jitter & Rekomendasi</span>
+              <span id="metric-jitter" class="text-[10px] font-mono text-slate-300">6 ms</span>
+            </div>
+            <div id="service-feasibility" class="text-xs font-bold text-emerald-400 mt-1 leading-snug">
+              Layak: Video Call HD, Streaming 4K, VoIP
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1">Estimasi pengalaman pengguna akhir</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARIS 3: LOG DATA LAPANGAN (DRIVE/WALK TEST) & GRAFIK KOMPARASI -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Log Data Pengukuran Lapangan (Simulasi G-NetTrack Pro)
+          </h3>
+          <p class="text-xs text-slate-400">Rekam beberapa titik LOS dan NLOS untuk membandingkan degradasi sinyal dan mengekspor data CSV</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="loadSampleLogs()" class="px-3 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl transition">
+            Isi Contoh 4 Titik
+          </button>
+          <button type="button" onclick="copyCSV()" class="px-3 py-2 text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 rounded-xl flex items-center gap-1.5 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+            Salin CSV
+          </button>
+          <button type="button" onclick="downloadCSV()" class="px-3 py-2 text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-xl flex items-center gap-1.5 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Unduh CSV
+          </button>
+          <button type="button" onclick="clearLogs()" class="px-3 py-2 text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded-xl transition">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabel & Grafik dalam Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Tabel Log (7 Kolom) -->
+        <div class="lg:col-span-7 overflow-x-auto bg-slate-950 border border-slate-800 rounded-xl">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-semibold text-slate-400 uppercase bg-slate-900/60">
+                <th class="py-2.5 px-3">No</th>
+                <th class="py-2.5 px-3">Titik / Kondisi</th>
+                <th class="py-2.5 px-3">Jarak</th>
+                <th class="py-2.5 px-3">RSRP</th>
+                <th class="py-2.5 px-3">SINR</th>
+                <th class="py-2.5 px-3">DL (Mbps)</th>
+                <th class="py-2.5 px-3">Delay</th>
+                <th class="py-2.5 px-3">Loss</th>
+                <th class="py-2.5 px-3">TIPHON</th>
+              </tr>
+            </thead>
+            <tbody id="log-table-body" class="divide-y divide-slate-800/70 text-xs font-mono">
+              <!-- Diisi via JavaScript -->
+            </tbody>
+          </table>
+          <div id="empty-log-msg" class="hidden py-8 text-center text-xs text-slate-500">
+            Belum ada data log pengukuran. Klik tombol "Catat Titik Pengukuran" di atas.
+          </div>
+        </div>
+
+        <!-- Grafik Komparasi LOS vs NLOS (5 Kolom) -->
+        <div class="lg:col-span-5 bg-slate-950 border border-slate-800 rounded-xl p-4">
+          <h4 class="text-xs font-bold text-slate-300 mb-2">Grafik Perbandingan RSRP & Throughput per Titik</h4>
+          <div class="relative h-60 w-full">
+            <canvas id="comparisonChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARIS 4: ACCORDION METODOLOGI & STANDAR ACUAN SKRIPSI -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      <button type="button" onclick="toggleMethodology()" class="w-full px-5 py-4 text-left flex items-center justify-between hover:bg-slate-800/50 transition">
+        <div class="flex items-center gap-2.5">
+          <span class="p-1.5 rounded-lg bg-sky-500/15 text-sky-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          </span>
+          <span class="text-sm font-bold text-white">Metodologi Perhitungan & Standar Acuan Bab II / Bab III Skripsi (3GPP & ETSI TIPHON)</span>
+        </div>
+        <svg id="methodology-chevron" class="w-5 h-5 text-slate-400 transform transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </button>
+
+      <div id="methodology-content" class="hidden px-5 pb-5 pt-2 border-t border-slate-800 text-xs text-slate-300 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+            <h4 class="font-bold text-sky-400">1. Model Propagasi & Difraksi Karst</h4>
+            <p class="text-slate-400 leading-relaxed">
+              Redaman lintasan dasar menggunakan pendekatan <strong>COST-231 Hata (Rural/Sub-urban)</strong> dikombinasikan dengan <strong>Knife-Edge Diffraction (ITU-R P.526)</strong>. Saat kontur bukit karst memotong &gt;40% radius <em>First Fresnel Zone</em> ($F_1$), gelombang mengalami difraksi signifikan yang menurunkan nilai RSRP secara drastis.
+            </p>
+          </div>
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+            <h4 class="font-bold text-emerald-400">2. Standar Kualitas Sinyal RF (3GPP)</h4>
+            <ul class="text-slate-400 space-y-1 list-disc list-inside">
+              <li><strong>RSRP:</strong> &gt;-80 dBm (Sangat Baik), -80 s/d -90 (Baik), -90 s/d -100 (Cukup), &lt;-100 (Buruk).</li>
+              <li><strong>SINR:</strong> &gt;20 dB (Sangat Baik), 13–20 dB (Baik), 0–13 dB (Cukup), &lt;0 dB (Buruk).</li>
+              <li><strong>RSRQ:</strong> &gt;-10 dB (Baik), -10 s/d -15 dB (Cukup), &lt;-15 dB (Buruk).</li>
+            </ul>
+          </div>
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+            <h4 class="font-bold text-amber-400">3. Standar QoS ETSI TIPHON</h4>
+            <ul class="text-slate-400 space-y-1 list-disc list-inside">
+              <li><strong>Delay:</strong> &lt;150 ms (Sangat Bagus), 150–300 ms (Bagus), 300–450 ms (Sedang), &gt;450 ms (Jelek).</li>
+              <li><strong>Packet Loss:</strong> 0% (Sangat Bagus), 3% (Bagus), 15% (Sedang), 25% (Jelek).</li>
+              <li><strong>Indeks TIPHON:</strong> Skala 1 (Jelek) hingga 4 (Sangat Bagus).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-slate-900 border-t border-slate-800 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+      <span>Simulator Analisis Propagasi 4G LTE (LOS vs NLOS) — Studi Kasus Kec. Tondong Tallasa, Kab. Pangkep</span>
+      <span class="font-mono">Acuan: 3GPP TS 36.214 &amp; ETSI TR 101 329 (TIPHON)</span>
+    </div>
+  </footer>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // State Utama Simulasi
+    let state = {
+      freqMHz: 1800,
+      distanceKm: 2.0,
+      hillHeightM: 15,
+      btsHeightM: 45,
+      clutterLossDb: 4,
+      ueHeightM: 1.5,
+      txPowerDbm: 43, // Daya pancar standar eNodeB (20 Watt = 43 dBm)
+      antennaGainDbi: 17, // Gain antena sektoral 17 dBi
+      currentMetrics: {}
+    };
+
+    // Data Log Pengukuran (Default awal berisi contoh komparasi LOS vs NLOS)
+    let measurementLogs = [];
+    let comparisonChart = null;
+
+    // Preset Skenario Lokasi di Kec. Tondong Tallasa
+    const presets = {
+      titik1: {
+        name: "Titik 1: Lembah Tondongkura",
+        freq: 1800,
+        distance: 1.4,
+        hill: 8,
+        bts: 45,
+        clutter: 2
+      },
+      titik2: {
+        name: "Titik 2: Balik Bukit Karst Lanne",
+        freq: 1800,
+        distance: 3.6,
+        hill: 72,
+        bts: 45,
+        clutter: 6
+      },
+      titik3: {
+        name: "Titik 3: Pedesaan Bantimurung",
+        freq: 900,
+        distance: 2.8,
+        hill: 34,
+        bts: 45,
+        clutter: 11
+      },
+      titik4: {
+        name: "Titik 4: Lereng Terisolir (Blank Spot)",
+        freq: 2100,
+        distance: 6.2,
+        hill: 105,
+        bts: 40,
+        clutter: 12
+      }
+    };
+
+    // Fungsi Notifikasi Toast (Tanpa alert)
+    function showToast(message, isSuccess = true) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      const toastIcon = document.getElementById('toast-icon');
+
+      toastMsg.textContent = message;
+      toastIcon.textContent = isSuccess ? '✓' : '!';
+      toastIcon.className = isSuccess ? 'text-emerald-400 text-lg font-bold' : 'text-amber-400 text-lg font-bold';
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    // Mengatur Frekuensi Carrier LTE
+    function setFreq(mhz) {
+      state.freqMHz = mhz;
+      document.querySelectorAll('.freq-btn').forEach(btn => {
+        btn.className = "freq-btn py-2 px-2 rounded-xl text-xs font-mono font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:border-sky-500 transition";
+      });
+      const activeBtn = document.getElementById(`freq-${mhz}`);
+      if (activeBtn) {
+        activeBtn.className = "freq-btn py-2 px-2 rounded-xl text-xs font-mono font-bold border border-sky-500 bg-sky-500/20 text-sky-300 transition";
+      }
+      updateSimulation();
+    }
+
+    // Menerapkan Preset Lokasi
+    function applyPreset(key) {
+      const p = presets[key];
+      if (!p) return;
+      document.getElementById('input-distance').value = p.distance;
+      document.getElementById('input-hill').value = p.hill;
+      document.getElementById('input-bts').value = p.bts;
+      document.getElementById('input-clutter').value = p.clutter;
+      setFreq(p.freq);
+      showToast(`Skenario dimuat: ${p.name}`);
+    }
+
+    // Kalkulasi Model Propagasi RF & QoS TIPHON
+    function calculatePropagationAndQoS() {
+      const d = state.distanceKm; // km
+      const f = state.freqMHz; // MHz
+      const hb = state.btsHeightM; // m
+      const hm = state.ueHeightM; // m
+      const hHill = state.hillHeightM; // m (di titik tengah lintasan d/2)
+
+      // 1. Free Space Path Loss (FSPL) dalam dB
+      // FSPL = 32.44 + 20*log10(d_km) + 20*log10(f_MHz)
+      const fspl = 32.44 + 20 * Math.log10(d) + 20 * Math.log10(f);
+
+      // Tambahan redaman lingkungan sub-urban/pedesaan (COST-231 Hata rural correction)
+      const ruralEnvLoss = 6.5 * Math.log10(d * 10) + state.clutterLossDb;
+
+      // 2. Analisis Zona Fresnel & Knife-Edge Diffraction (ITU-R P.526)
+      // Radius Fresnel pertama di titik tengah (d1 = d2 = d/2):
+      // F1 (meter) = 17.32 * sqrt( (d_km / 4) / (f_GHz) )
+      const fGhz = f / 1000;
+      const fresnelRadius = 17.32 * Math.sqrt((d / 4) / fGhz);
+
+      // Ketinggian garis LOS pada titik tengah lintasan (d/2)
+      const losHeightMid = (hb + hm) / 2;
+
+      // Clearance h (positif jika di atas puncak bukit, negatif jika terhalang bukit)
+      // Tambahan kelengkungan bumi efektif (k = 4/3): h_earth = (d^2) / 17
+      const earthBulge = (d * d) / 17;
+      const effectiveHillHeight = hHill + earthBulge;
+      const clearance = losHeightMid - effectiveHillHeight;
+
+      // Parameter difraksi Fresnel-Kirchhoff (v)
+      // v = -h * sqrt(2 / (lambda * d1 * d2 / (d1 + d2))) -> disederhanakan: v = -1.414 * (clearance / fresnelRadius)
+      const v = -1.414 * (clearance / fresnelRadius);
+
+      // Hitung Diffraction Loss (Ld) dalam dB berdasarkan parameter v
+      let diffractionLoss = 0;
+      if (v > -0.78) {
+        diffractionLoss = 6.9 + 20 * Math.log10(Math.sqrt(Math.pow(v - 0.1, 2) + 1) + v - 0.1);
+      } else {
+        diffractionLoss = 0;
+      }
+      diffractionLoss = Math.max(0, diffractionLoss);
+
+      // Tentukan Status Kondisi Propagasi (LOS / Near-LOS / NLOS)
+      let conditionType = "LOS";
+      let conditionLabel = "LINE OF SIGHT (LOS)";
+      let obstructionRatio = ((fresnelRadius - clearance) / fresnelRadius) * 100;
+
+      if (clearance < 0) {
+        conditionType = "NLOS";
+        conditionLabel = "NON-LINE OF SIGHT (NLOS - Difraksi Bukit)";
+      } else if (clearance < 0.6 * fresnelRadius) {
+        conditionType = "NEAR-LOS";
+        conditionLabel = "NEAR-LOS (Fresnel Terhalang >40%)";
+      } else {
+        conditionType = "LOS";
+        conditionLabel = "LINE OF SIGHT (LOS Terbuka)";
+      }
+
+      // 3. Total Path Loss & RSRP
+      const totalPathLoss = fspl + ruralEnvLoss + diffractionLoss;
+      // RSRP (dBm) = TxPower_per_RE + Gain - PathLoss
+      // Pada LTE 10 MHz (50 RB), daya per Resource Element sekitar 15.2 dBm (43 dBm - 27.8 dB)
+      const rsPower = state.txPowerDbm - 27.8;
+      let rsrp = rsPower + state.antennaGainDbi - totalPathLoss;
+      rsrp = Math.max(-135, Math.min(-45, rsrp));
+
+      // 4. SINR (dB) & RSRQ (dB)
+      // Noise floor termal LTE 10MHz ~ -104 dBm + noise figure 7 dB = -97 dBm
+      // Ditambah interferensi sel tetangga & multipath fading saat NLOS
+      const interferenceNoise = -98 + (conditionType === "NLOS" ? 4.5 : 1.5);
+      let sinr = (rsrp + 22) - interferenceNoise - (diffractionLoss * 0.18);
+      sinr = Math.max(-10, Math.min(32, sinr));
+
+      // RSRQ berkorelasi dengan RSRP dan beban trafik/interferensi (-3 dB s/d -20 dB)
+      let rsrq = -6.5 - (Math.max(0, (-75 - rsrp) * 0.18)) - (conditionType === "NLOS" ? 2.5 : 0.5);
+      rsrq = Math.max(-20, Math.min(-3, rsrq));
+
+      // 5. Kalkulasi Parameter QoS (Korelasi dengan SINR & RSRP sesuai kapasitas Shannon-Hartley)
+      // Efisiensi spektral LTE berdasarkan SINR
+      let spectralEfficiency = 0;
+      if (sinr > 20) spectralEfficiency = 4.2; // 64-QAM 3/4
+      else if (sinr > 13) spectralEfficiency = 3.1; // 64-QAM 1/2
+      else if (sinr > 5) spectralEfficiency = 1.8; // 16-QAM
+      else if (sinr > -2) spectralEfficiency = 0.75; // QPSK
+      else if (sinr > -6) spectralEfficiency = 0.25; // QPSK rendah
+      else spectralEfficiency = 0.05; // Hampir putus
+
+      // Bandwidth efektif 10 MHz (faktor overhead 0.75)
+      let throughputDL = spectralEfficiency * 10 * 0.75;
+      if (rsrp < -118) throughputDL *= 0.2;
+      if (rsrp < -125) throughputDL = 0.05;
+      throughputDL = Math.max(0.05, throughputDL);
+
+      const throughputUL = throughputDL * 0.32;
+
+      // Delay / Latency (ms) meningkat saat sinyal lemah & retransmisi HARQ terjadi
+      let delayMs = 26 + Math.max(0, (18 - sinr) * 4.5) + (diffractionLoss * 2.2);
+      if (rsrp < -112) delayMs += (Math.abs(rsrp + 112) * 18);
+      delayMs = Math.round(Math.min(950, Math.max(22, delayMs)));
+
+      // Packet Loss (%)
+      let packetLoss = 0.0;
+      if (sinr < 2 || rsrp < -105) {
+        packetLoss = Math.pow(Math.max(0, (4 - sinr)), 1.45) * 0.65;
+      }
+      if (rsrp < -118) packetLoss += 12.0;
+      packetLoss = Math.min(45.0, Math.max(0.0, packetLoss));
+
+      // Jitter (ms)
+      const jitterMs = Math.round(4 + (delayMs - 22) * 0.16);
+
+      // 6. Penilaian Indeks Standar ETSI TIPHON (Skala 1 - 4)
+      // Skor Throughput (TIPHON: >2.1 Mbps = 4, 1.2-2.1 = 3, 0.338-1.2 = 2, <0.338 = 1)
+      let scoreTP = throughputDL > 2.1 ? 4 : throughputDL >= 1.2 ? 3 : throughputDL >= 0.338 ? 2 : 1;
+      // Skor Delay (TIPHON: <150ms = 4, 150-300 = 3, 300-450 = 2, >450 = 1)
+      let scoreDelay = delayMs < 150 ? 4 : delayMs <= 300 ? 3 : delayMs <= 450 ? 2 : 1;
+      // Skor Packet Loss (TIPHON: 0% = 4, <=3% = 3, <=15% = 2, >15% = 1)
+      let scoreLoss = packetLoss === 0 ? 4 : packetLoss <= 3 ? 3 : packetLoss <= 15 ? 2 : 1;
+
+      const tiphonAvg = ((scoreTP + scoreDelay + scoreLoss) / 3).toFixed(2);
+      let tiphonCategory = "Sangat Bagus";
+      if (tiphonAvg < 2.0) tiphonCategory = "Jelek";
+      else if (tiphonAvg < 3.0) tiphonCategory = "Sedang";
+      else if (tiphonAvg < 3.8) tiphonCategory = "Bagus";
+
+      state.currentMetrics = {
+        conditionType,
+        conditionLabel,
+        fresnelRadius: fresnelRadius.toFixed(1),
+        clearance: clearance.toFixed(1),
+        fspl: fspl.toFixed(1),
+        diffractionLoss: diffractionLoss.toFixed(1),
+        totalPathLoss: totalPathLoss.toFixed(1),
+        rsrp: rsrp.toFixed(1),
+        sinr: sinr.toFixed(1),
+        rsrq: rsrq.toFixed(1),
+        throughputDL: throughputDL.toFixed(2),
+        throughputUL: throughputUL.toFixed(2),
+        delayMs,
+        packetLoss: packetLoss.toFixed(1),
+        jitterMs,
+        tiphonAvg,
+        tiphonCategory
+      };
+    }
+
+    // Menggambar Visualisasi SVG Profil Elevasi & Fresnel Zone
+    function renderElevationSVG() {
+      const m = state.currentMetrics;
+      const baseY = 215; // Garis permukaan dasar (0m)
+      const scaleY = 1.2; // 1 meter = 1.2 pixel
+
+      // Posisi X BTS (tetap di 80) dan UE (dinamis berdasarkan jarak 0.2 - 8.0 km)
+      const btsX = 80;
+      const ueX = 160 + ((state.distanceKm - 0.2) / 7.8) * 580;
+
+      // Update Posisi & Tinggi BTS
+      const btsPixelH = state.btsHeightM * scaleY;
+      const btsTopY = baseY - btsPixelH;
+      document.getElementById('bts-tower-body').setAttribute('points', `-7,0 7,0 2,${-btsPixelH} -2,${-btsPixelH}`);
+      document.getElementById('bts-cross-1').setAttribute('y1', -btsPixelH * 0.33);
+      document.getElementById('bts-cross-1').setAttribute('y2', -btsPixelH * 0.66);
+      document.getElementById('bts-cross-2').setAttribute('y1', -btsPixelH * 0.33);
+      document.getElementById('bts-cross-2').setAttribute('y2', -btsPixelH * 0.66);
+      document.getElementById('bts-antenna').setAttribute('y', -btsPixelH - 8);
+      document.getElementById('bts-pulse').setAttribute('cy', -btsPixelH - 1);
+      document.getElementById('bts-height-label').textContent = `H: ${state.btsHeightM}m`;
+
+      // Update Posisi UE
+      const ueTopY = baseY - (state.ueHeightM * scaleY) - 12;
+      document.getElementById('ue-group').setAttribute('transform', `translate(${ueX}, ${baseY})`);
+      document.getElementById('ue-dist-label').textContent = `${state.distanceKm.toFixed(1)} km`;
+
+      // Titik Tengah untuk Bukit Karst
+      const midX = (btsX + ueX) / 2;
+      const hillPixelH = state.hillHeightM * scaleY;
+      const hillPeakY = baseY - hillPixelH;
+
+      // Gambar Kontur Bukit Karst (Kurva Bezier yang tampak realistis seperti bukit kapur)
+      const hillSpread = Math.max(45, (ueX - btsX) * 0.26);
+      const terrainD = `
+        M 0,${baseY}
+        L ${btsX - 30},${baseY}
+        L ${btsX + 20},${baseY}
+        C ${midX - hillSpread},${baseY} ${midX - hillSpread * 0.45},${hillPeakY} ${midX},${hillPeakY}
+        C ${midX + hillSpread * 0.45},${hillPeakY} ${midX + hillSpread},${baseY} ${ueX - 20},${baseY}
+        L 800,${baseY}
+        L 800,340
+        L 0,340
+        Z
+      `;
+      document.getElementById('terrain-path').setAttribute('d', terrainD);
+
+      // Gambar Vegetasi / Pepohonan berdasarkan slider clutter
+      const vegGroup = document.getElementById('vegetation-group');
+      vegGroup.innerHTML = '';
+      if (state.clutterLossDb > 0) {
+        const treeCount = Math.floor(state.clutterLossDb * 1.2);
+        for (let i = 0; i < treeCount; i++) {
+          const ratio = (i + 1) / (treeCount + 1);
+          const tx = btsX + 35 + ratio * (ueX - btsX - 70);
+          // Estimasi tinggi tanah di titik tx menggunakan kurva Gaussian bukit
+          const distFromMid = Math.abs(tx - midX);
+          const sigma = hillSpread * 0.55;
+          const groundOffset = hillPixelH * Math.exp(-(distFromMid * distFromMid) / (2 * sigma * sigma));
+          const ty = baseY - groundOffset;
+
+          const tree = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+          tree.setAttribute("points", `${tx},${ty - 12} ${tx - 5},${ty} ${tx + 5},${ty}`);
+          tree.setAttribute("fill", "#10b981");
+          tree.setAttribute("opacity", "0.65");
+          vegGroup.appendChild(tree);
+        }
+      }
+
+      // Garis Line of Sight (LOS) dari Antena BTS ke UE
+      const losLine = document.getElementById('los-line');
+      losLine.setAttribute('x1', btsX);
+      losLine.setAttribute('y1', btsTopY);
+      losLine.setAttribute('x2', ueX);
+      losLine.setAttribute('y2', ueTopY);
+
+      // Gambar Elips First Fresnel Zone di sekitar garis LOS
+      const midLosY = (btsTopY + ueTopY) / 2;
+      const fresnelPixelR = Math.min(65, Math.max(8, parseFloat(m.fresnelRadius) * scaleY));
+      const fresnelD = `
+        M ${btsX},${btsTopY}
+        Q ${midX},${midLosY - fresnelPixelR * 1.8} ${ueX},${ueTopY}
+        Q ${midX},${midLosY + fresnelPixelR * 1.8} ${btsX},${btsTopY}
+        Z
+      `;
+      document.getElementById('fresnel-zone').setAttribute('d', fresnelD);
+
+      // Warna & Jalur Difraksi berdasarkan Status LOS / NLOS
+      const diffLine = document.getElementById('diffraction-line');
+      if (m.conditionType === "NLOS") {
+        losLine.setAttribute('stroke', '#ef4444');
+        losLine.setAttribute('stroke-dasharray', '4 4');
+        losLine.setAttribute('opacity', '0.5');
+
+        diffLine.classList.remove('hidden');
+        diffLine.setAttribute('points', `${btsX},${btsTopY} ${midX},${hillPeakY - 2} ${ueX},${ueTopY}`);
+      } else if (m.conditionType === "NEAR-LOS") {
+        losLine.setAttribute('stroke', '#f59e0b');
+        losLine.removeAttribute('stroke-dasharray');
+        losLine.setAttribute('opacity', '0.9');
+        diffLine.classList.add('hidden');
+      } else {
+        losLine.setAttribute('stroke', '#10b981');
+        losLine.removeAttribute('stroke-dasharray');
+        losLine.setAttribute('opacity', '1');
+        diffLine.classList.add('hidden');
+      }
+
+      // Update Info Teks di SVG
+      document.getElementById('svg-fresnel-info').textContent = `Radius Fresnel F1: ${m.fresnelRadius} m`;
+      const clearVal = parseFloat(m.clearance);
+      document.getElementById('svg-clearance-info').textContent =
+        clearVal >= 0 ? `Clearance: +${m.clearance} m (Bebas)` : `Clearance: ${m.clearance} m (Terhalang Bukit)`;
+    }
+
+    // Update Seluruh UI (Badge, Angka RF, Angka QoS)
+    function updateUI() {
+      const m = state.currentMetrics;
+
+      // Update Label Slider
+      document.getElementById('val-distance').textContent = `${state.distanceKm.toFixed(1)} km`;
+      document.getElementById('val-hill').textContent = `${state.hillHeightM} m`;
+      document.getElementById('val-bts').textContent = `${state.btsHeightM} m`;
+      const clutterNames = state.clutterLossDb === 0 ? "Terbuka (0 dB)" : state.clutterLossDb <= 5 ? `Sedang (${state.clutterLossDb} dB)` : `Rapat (${state.clutterLossDb} dB)`;
+      document.getElementById('val-clutter').textContent = clutterNames;
+
+      // Update Badge Status LOS / NLOS
+      const statusBadge = document.getElementById('los-status-badge');
+      const statusDot = document.getElementById('los-status-dot');
+      const statusText = document.getElementById('los-status-text');
+      statusText.textContent = m.conditionLabel;
+
+      if (m.conditionType === "LOS") {
+        statusBadge.className = "px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide border flex items-center gap-2 shadow-sm bg-emerald-500/15 text-emerald-300 border-emerald-500/40";
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
+      } else if (m.conditionType === "NEAR-LOS") {
+        statusBadge.className = "px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide border flex items-center gap-2 shadow-sm bg-amber-500/15 text-amber-300 border-amber-500/40";
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+      } else {
+        statusBadge.className = "px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide border flex items-center gap-2 shadow-sm bg-rose-500/15 text-rose-300 border-rose-500/40";
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping";
+      }
+
+      // Update Parameter RF
+      const rsrpVal = parseFloat(m.rsrp);
+      document.getElementById('metric-rsrp').textContent = m.rsrp;
+      const rsrpPct = Math.max(5, Math.min(100, ((rsrpVal + 130) / 70) * 100));
+      const barRsrp = document.getElementById('bar-rsrp');
+      const badgeRsrp = document.getElementById('badge-rsrp');
+      barRsrp.style.width = `${rsrpPct}%`;
+
+      if (rsrpVal > -80) {
+        badgeRsrp.textContent = "Sangat Baik";
+        badgeRsrp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400";
+        barRsrp.className = "bg-emerald-500 h-full transition-all duration-300";
+      } else if (rsrpVal >= -90) {
+        badgeRsrp.textContent = "Baik";
+        badgeRsrp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
+        barRsrp.className = "bg-sky-500 h-full transition-all duration-300";
+      } else if (rsrpVal >= -100) {
+        badgeRsrp.textContent = "Cukup";
+        badgeRsrp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400";
+        barRsrp.className = "bg-amber-500 h-full transition-all duration-300";
+      } else {
+        badgeRsrp.textContent = "Buruk";
+        badgeRsrp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+        barRsrp.className = "bg-rose-500 h-full transition-all duration-300";
+      }
+
+      // SINR
+      const sinrVal = parseFloat(m.sinr);
+      document.getElementById('metric-sinr').textContent = m.sinr;
+      const sinrPct = Math.max(5, Math.min(100, ((sinrVal + 10) / 40) * 100));
+      const barSinr = document.getElementById('bar-sinr');
+      const badgeSinr = document.getElementById('badge-sinr');
+      barSinr.style.width = `${sinrPct}%`;
+
+      if (sinrVal > 20) {
+        badgeSinr.textContent = "Sangat Baik";
+        badgeSinr.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400";
+        barSinr.className = "bg-emerald-500 h-full transition-all duration-300";
+      } else if (sinrVal >= 13) {
+        badgeSinr.textContent = "Baik";
+        badgeSinr.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
+        barSinr.className = "bg-sky-500 h-full transition-all duration-300";
+      } else if (sinrVal >= 0) {
+        badgeSinr.textContent = "Cukup";
+        badgeSinr.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400";
+        barSinr.className = "bg-amber-500 h-full transition-all duration-300";
+      } else {
+        badgeSinr.textContent = "Buruk";
+        badgeSinr.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+        barSinr.className = "bg-rose-500 h-full transition-all duration-300";
+      }
+
+      // RSRQ & Path Loss
+      const rsrqVal = parseFloat(m.rsrq);
+      document.getElementById('metric-rsrq').textContent = m.rsrq;
+      const badgeRsrq = document.getElementById('badge-rsrq');
+      badgeRsrq.textContent = rsrqVal > -10 ? "Baik" : rsrqVal >= -15 ? "Cukup" : "Buruk";
+      badgeRsrq.className = rsrqVal > -10
+        ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400"
+        : rsrqVal >= -15
+        ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400"
+        : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+
+      document.getElementById('metric-pathloss').textContent = m.totalPathLoss;
+      document.getElementById('badge-diffraction').textContent = `Diff: +${m.diffractionLoss} dB`;
+
+      // Update Parameter QoS TIPHON
+      const dlVal = parseFloat(m.throughputDL);
+      document.getElementById('metric-dl').textContent = m.throughputDL;
+      document.getElementById('metric-ul').textContent = `(↑ ${m.throughputUL})`;
+      const badgeTp = document.getElementById('badge-throughput');
+      if (dlVal > 2.1) {
+        badgeTp.textContent = "Sangat Bagus";
+        badgeTp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400";
+      } else if (dlVal >= 1.2) {
+        badgeTp.textContent = "Bagus";
+        badgeTp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
+      } else if (dlVal >= 0.338) {
+        badgeTp.textContent = "Sedang";
+        badgeTp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400";
+      } else {
+        badgeTp.textContent = "Jelek";
+        badgeTp.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+      }
+
+      // Delay
+      document.getElementById('metric-delay').textContent = m.delayMs;
+      const badgeDelay = document.getElementById('badge-delay');
+      if (m.delayMs < 150) {
+        badgeDelay.textContent = "Sangat Bagus";
+        badgeDelay.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400";
+      } else if (m.delayMs <= 300) {
+        badgeDelay.textContent = "Bagus";
+        badgeDelay.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
+      } else if (m.delayMs <= 450) {
+        badgeDelay.textContent = "Sedang";
+        badgeDelay.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400";
+      } else {
+        badgeDelay.textContent = "Jelek";
+        badgeDelay.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+      }
+
+      // Packet Loss & Jitter
+      const lossVal = parseFloat(m.packetLoss);
+      document.getElementById('metric-loss').textContent = m.packetLoss;
+      const badgeLoss = document.getElementById('badge-loss');
+      if (lossVal === 0) {
+        badgeLoss.textContent = "Sangat Bagus";
+        badgeLoss.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400";
+      } else if (lossVal <= 3) {
+        badgeLoss.textContent = "Bagus";
+        badgeLoss.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
+      } else if (lossVal <= 15) {
+        badgeLoss.textContent = "Sedang";
+        badgeLoss.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400";
+      } else {
+        badgeLoss.textContent = "Jelek";
+        badgeLoss.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400";
+      }
+
+      document.getElementById('metric-jitter').textContent = `Jitter: ${m.jitterMs} ms`;
+
+      // Indeks TIPHON Box & Kelayakan Layanan
+      const tiphonBox = document.getElementById('tiphon-index-box');
+      const tiphonScore = document.getElementById('tiphon-score');
+      const feasibilityEl = document.getElementById('service-feasibility');
+
+      tiphonScore.textContent = `${m.tiphonAvg} (${m.tiphonCategory})`;
+
+      if (parseFloat(m.tiphonAvg) >= 3.5) {
+        tiphonBox.className = "px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-right";
+        tiphonScore.className = "text-sm font-mono font-bold text-emerald-400";
+        feasibilityEl.className = "text-xs font-bold text-emerald-400 mt-1 leading-snug";
+        feasibilityEl.textContent = "Layak: Video Call HD, Streaming 4K, VoIP";
+      } else if (parseFloat(m.tiphonAvg) >= 2.8) {
+        tiphonBox.className = "px-3 py-1 rounded-xl bg-sky-500/15 border border-sky-500/40 text-right";
+        tiphonScore.className = "text-sm font-mono font-bold text-sky-400";
+        feasibilityEl.className = "text-xs font-bold text-sky-400 mt-1 leading-snug";
+        feasibilityEl.textContent = "Layak: Streaming SD, Browsing, Chat/VoIP";
+      } else if (parseFloat(m.tiphonAvg) >= 2.0) {
+        tiphonBox.className = "px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/40 text-right";
+        tiphonScore.className = "text-sm font-mono font-bold text-amber-400";
+        feasibilityEl.className = "text-xs font-bold text-amber-400 mt-1 leading-snug";
+        feasibilityEl.textContent = "Terbatas: Hanya Pesan Teks & Browsing Ringan";
+      } else {
+        tiphonBox.className = "px-3 py-1 rounded-xl bg-rose-500/15 border border-rose-500/40 text-right";
+        tiphonScore.className = "text-sm font-mono font-bold text-rose-400";
+        feasibilityEl.className = "text-xs font-bold text-rose-400 mt-1 leading-snug";
+        feasibilityEl.textContent = "Tidak Layak (Blank Spot / Putus-putus)";
+      }
+    }
+
+    // Fungsi Utama Pembaruan Simulasi
+    function updateSimulation() {
+      state.distanceKm = parseFloat(document.getElementById('input-distance').value);
+      state.hillHeightM = parseFloat(document.getElementById('input-hill').value);
+      state.btsHeightM = parseFloat(document.getElementById('input-bts').value);
+      state.clutterLossDb = parseFloat(document.getElementById('input-clutter').value);
+
+      calculatePropagationAndQoS();
+      renderElevationSVG();
+      updateUI();
+    }
+
+    // Mencatat Titik Pengukuran ke Tabel Log
+    function logCurrentMeasurement() {
+      const m = state.currentMetrics;
+      const presetSelect = document.getElementById('preset-select');
+      const selectedLabel = presetSelect.options[presetSelect.selectedIndex].text.split(':')[0];
+
+      const entry = {
+        id: measurementLogs.length + 1,
+        pointName: `Titik #${measurementLogs.length + 1} (${selectedLabel})`,
+        condition: m.conditionType,
+        distance: state.distanceKm.toFixed(1),
+        freq: state.freqMHz,
+        rsrp: m.rsrp,
+        sinr: m.sinr,
+        throughput: m.throughputDL,
+        delay: m.delayMs,
+        loss: m.packetLoss,
+        tiphon: `${m.tiphonAvg} (${m.tiphonCategory})`
+      };
+
+      measurementLogs.push(entry);
+      renderLogTable();
+      updateComparisonChart();
+      showToast(`Data ${entry.pointName} berhasil dicatat ke log!`);
+    }
+
+    // Render Tabel Log Lapangan
+    function renderLogTable() {
+      const tbody = document.getElementById('log-table-body');
+      const emptyMsg = document.getElementById('empty-log-msg');
+      tbody.innerHTML = '';
+
+      if (measurementLogs.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+
+      measurementLogs.forEach((row, idx) => {
+        const condColor = row.condition === 'LOS'
+          ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+          : row.condition === 'NEAR-LOS'
+          ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+          : 'text-rose-400 bg-rose-500/10 border-rose-500/30';
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-900/60 transition";
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-sans">
+            <div class="font-semibold text-slate-200">${row.pointName}</div>
+            <span class="inline-block mt-0.5 text-[10px] font-mono px-1.5 py-0.2 rounded border ${condColor}">${row.condition}</span>
+          </td>
+          <td class="py-2.5 px-3 text-slate-300">${row.distance} km</td>
+          <td class="py-2.5 px-3 text-sky-300 font-bold">${row.rsrp} dBm</td>
+          <td class="py-2.5 px-3 text-slate-300">${row.sinr} dB</td>
+          <td class="py-2.5 px-3 text-emerald-300 font-bold">${row.throughput}</td>
+          <td class="py-2.5 px-3 text-slate-300">${row.delay} ms</td>
+          <td class="py-2.5 px-3 text-slate-300">${row.loss}%</td>
+          <td class="py-2.5 px-3 font-sans text-[11px] text-slate-200">${row.tiphon}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Memuat Contoh 4 Titik Lapangan Otomatis
+    function loadSampleLogs() {
+      measurementLogs = [];
+      const keys = ['titik1', 'titik2', 'titik3', 'titik4'];
+      keys.forEach((key, index) => {
+        const p = presets[key];
+        state.freqMHz = p.freq;
+        state.distanceKm = p.distance;
+        state.hillHeightM = p.hill;
+        state.btsHeightM = p.bts;
+        state.clutterLossDb = p.clutter;
+        calculatePropagationAndQoS();
+        const m = state.currentMetrics;
+        measurementLogs.push({
+          id: index + 1,
+          pointName: p.name,
+          condition: m.conditionType,
+          distance: p.distance.toFixed(1),
+          freq: p.freq,
+          rsrp: m.rsrp,
+          sinr: m.sinr,
+          throughput: m.throughputDL,
+          delay: m.delayMs,
+          loss: m.packetLoss,
+          tiphon: `${m.tiphonAvg} (${m.tiphonCategory})`
+        });
+      });
+
+      // Kembalikan slider ke titik 1
+      applyPreset('titik1');
+      renderLogTable();
+      updateComparisonChart();
+      showToast("4 sampel data lapangan LOS & NLOS dimuat!");
+    }
+
+    // Hapus Semua Log
+    function clearLogs() {
+      measurementLogs = [];
+      renderLogTable();
+      updateComparisonChart();
+      showToast("Tabel log pengukuran dikosongkan.");
+    }
+
+    // Generate String CSV
+    function generateCSV() {
+      const headers = ["No", "Nama_Titik", "Kondisi", "Frekuensi_MHz", "Jarak_km", "RSRP_dBm", "SINR_dB", "Throughput_DL_Mbps", "Delay_ms", "Packet_Loss_Persen", "Indeks_TIPHON"];
+      const rows = measurementLogs.map((r, i) => [
+        i + 1,
+        `"${r.pointName}"`,
+        r.condition,
+        r.freq,
+        r.distance,
+        r.rsrp,
+        r.sinr,
+        r.throughput,
+        r.delay,
+        r.loss,
+        `"${r.tiphon}"`
+      ].join(","));
+      return [headers.join(","), ...rows].join("\n");
+    }
+
+    // Salin CSV ke Clipboard (Kompatibel iFrame)
+    function copyCSV() {
+      if (measurementLogs.length === 0) {
+        showToast("Tidak ada data untuk disalin.", false);
+        return;
+      }
+      const csvText = generateCSV();
+      const textArea = document.createElement("textarea");
+      textArea.value = csvText;
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        showToast("Data CSV berhasil disalin ke clipboard!");
+      } catch (err) {
+        showToast("Gagal menyalin data CSV.", false);
+      }
+      document.body.removeChild(textArea);
+    }
+
+    // Unduh File CSV
+    function downloadCSV() {
+      if (measurementLogs.length === 0) {
+        showToast("Tidak ada data untuk diunduh.", false);
+        return;
+      }
+      const csvText = generateCSV();
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "Data_Pengukuran_4G_Tondong_Tallasa.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("File CSV berhasil diunduh!");
+    }
+
+    // Inisialisasi & Update Chart.js
+    function updateComparisonChart() {
+      const ctx = document.getElementById('comparisonChart').getContext('2d');
+      const labels = measurementLogs.map((r, i) => `T${i + 1} (${r.condition})`);
+      const rsrpData = measurementLogs.map(r => Math.abs(parseFloat(r.rsrp))); // Nilai absolut redaman dBm agar mudah dibaca berdampingan
+      const tpData = measurementLogs.map(r => parseFloat(r.throughput));
+
+      if (comparisonChart) {
+        comparisonChart.destroy();
+      }
+
+      comparisonChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Throughput DL (Mbps)',
+              data: tpData,
+              backgroundColor: 'rgba(16, 185, 129, 0.75)',
+              borderColor: '#10b981',
+              borderWidth: 1,
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: '|RSRP| (dBm absolut)',
+              data: rsrpData,
+              backgroundColor: 'rgba(56, 189, 248, 0.65)',
+              borderColor: '#38bdf8',
+              borderWidth: 1,
+              borderRadius: 6,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', font: { size: 11, family: 'Inter' } }
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  if (context.datasetIndex === 1) {
+                    return `RSRP: -${context.raw} dBm`;
+                  }
+                  return `Throughput: ${context.raw} Mbps`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8', font: { size: 10 } },
+              grid: { color: 'rgba(51, 65, 85, 0.3)' }
+            },
+            y: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: 'Mbps', color: '#10b981', font: { size: 10 } },
+              ticks: { color: '#10b981', font: { size: 10 } },
+              grid: { color: 'rgba(51, 65, 85, 0.3)' }
+            },
+            y1: {
+              type: 'linear',
+              position: 'right',
+              title: { display: true, text: '|dBm|', color: '#38bdf8', font: { size: 10 } },
+              ticks: { color: '#38bdf8', font: { size: 10 } },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    // Toggle Accordion Metodologi
+    function toggleMethodology() {
+      const content = document.getElementById('methodology-content');
+      const chevron = document.getElementById('methodology-chevron');
+      content.classList.toggle('hidden');
+      chevron.classList.toggle('rotate-180');
+    }
+
+    // Inisialisasi Saat Halaman Dimuat
+    window.onload = function () {
+      loadSampleLogs();
+    };
+  </script>
+</body>
+</html>
